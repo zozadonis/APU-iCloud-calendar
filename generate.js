@@ -9,11 +9,30 @@ const EXCLUDED_MODULES = ['CT101-3-3-IOT'];
 const TIMETABLE_URL = 'https://s3-ap-southeast-1.amazonaws.com/open-ws/weektimetable';
 
 function parseLocalWallTime(dateStr, timeStr) {
-  // Extract YYYY-MM-DD and HH:MM:SS directly as local wall-clock time
-  const cleanDate = (timeStr && timeStr.includes('T') ? timeStr.split('T')[0] : dateStr.split('T')[0]);
-  const rawTime = (timeStr && timeStr.includes('T') ? timeStr.split('T')[1].slice(0, 8) : timeStr);
-  const cleanTime = rawTime.length === 7 ? `0${rawTime}` : rawTime;
-  return `${cleanDate}T${cleanTime}`;
+  const source = timeStr && timeStr.includes('T') ? timeStr : `${dateStr.split('T')[0]}T${timeStr}`;
+  const normalized = /([zZ]|[+-]\d{2}:?\d{2})$/.test(source) ? source : `${source}Z`;
+  const d = new Date(normalized);
+
+  if (Number.isNaN(d.getTime())) {
+    const cleanDate = dateStr.split('T')[0];
+    const cleanTime = timeStr.length === 7 ? `0${timeStr}` : timeStr;
+    return `${cleanDate}T${cleanTime}`;
+  }
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(d);
+
+  const get = type => parts.find(p => p.type === type).value;
+  const hour = get('hour') === '24' ? '00' : get('hour');
+  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}:${get('second')}`;
 }
 
 async function buildCalendar() {
