@@ -7,8 +7,7 @@ const GROUPING = 'YOUR_GROUPING';  // keep your grouping here
 const EXCLUDED_MODULES = ['CT101-3-3-IOT'];
 const TIMETABLE_URL = 'https://s3-ap-southeast-1.amazonaws.com/open-ws/weektimetable';
 
-function toLocalIcsStamp(isoOrDate, fallbackTime) {
-  // Prefer ISO string like "2026-11-30T09:00:00+08:00" so we keep the exact +08:00 wall time
+function toFloatingStamp(isoOrDate, fallbackTime) {
   if (typeof isoOrDate === 'string' && isoOrDate.includes('T')) {
     const [datePart, rest] = isoOrDate.split('T');
     const timePart = rest.slice(0, 8).replace(/:/g, '');
@@ -46,21 +45,20 @@ async function buildCalendar() {
     'PRODID:-//APU Timetable//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:APU Timetable',
-    'X-WR-TIMEZONE:Asia/Kuala_Lumpur'
+    'X-WR-CALNAME:APU Timetable'
   ];
 
   myClasses.forEach(cls => {
-    const dtStart = toLocalIcsStamp(cls.TIME_FROM_ISO, cls.TIME_FROM);
-    const dtEnd = toLocalIcsStamp(cls.TIME_TO_ISO, cls.TIME_TO);
+    const dtStart = toFloatingStamp(cls.TIME_FROM_ISO, cls.TIME_FROM);
+    const dtEnd = toFloatingStamp(cls.TIME_TO_ISO, cls.TIME_TO);
     const uid = `${cls.MODID}-${dtStart}@apu`;
 
     lines.push(
       'BEGIN:VEVENT',
       `UID:${uid}`,
       `DTSTAMP:${dtStart}`,
-      `DTSTART;TZID=Asia/Kuala_Lumpur:${dtStart}`,
-      `DTEND;TZID=Asia/Kuala_Lumpur:${dtEnd}`,
+      `DTSTART:${dtStart}`,
+      `DTEND:${dtEnd}`,
       `SUMMARY:${escapeIcs(`${cls.MODULE_NAME || cls.MODID} (${cls.MODID})`)}`,
       `LOCATION:${escapeIcs(`${cls.ROOM} - ${cls.LOCATION}`)}`,
       `DESCRIPTION:${escapeIcs(`Lecturer: ${cls.NAME}\nGrouping: ${cls.GROUPING}`)}`,
