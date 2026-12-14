@@ -5,18 +5,15 @@ const fs = require('fs');
 const INTAKE = 'APD3F2611CS(CYB)'; // keep your intake code here
 const GROUPING = 'G4';  // keep your grouping here
 
-// Modules to skip (electives you didn't choose)
 const EXCLUDED_MODULES = ['CT101-3-3-IOT'];
-
 const TIMETABLE_URL = 'https://s3-ap-southeast-1.amazonaws.com/open-ws/weektimetable';
 
-function parseApuDateTime(dateStr, timeStr) {
-  if (timeStr && timeStr.includes('T')) {
-    return new Date(timeStr);
-  }
-  const cleanDate = dateStr.split('T')[0];
-  const cleanTime = timeStr.length === 7 ? `0${timeStr}` : timeStr;
-  return new Date(`${cleanDate}T${cleanTime}+08:00`);
+function parseLocalWallTime(dateStr, timeStr) {
+  // Extract YYYY-MM-DD and HH:MM:SS directly as local wall-clock time
+  const cleanDate = (timeStr && timeStr.includes('T') ? timeStr.split('T')[0] : dateStr.split('T')[0]);
+  const rawTime = (timeStr && timeStr.includes('T') ? timeStr.split('T')[1].slice(0, 8) : timeStr);
+  const cleanTime = rawTime.length === 7 ? `0${rawTime}` : rawTime;
+  return `${cleanDate}T${cleanTime}`;
 }
 
 async function buildCalendar() {
@@ -30,19 +27,20 @@ async function buildCalendar() {
     !EXCLUDED_MODULES.some(code => item.MODID.includes(code))
   );
 
+  // Omit calendar timezone so events render as exact Malaysia local wall time
   const calendar = ical({
-    name: 'APU Timetable',
-    timezone: 'Asia/Kuala_Lumpur'
+    name: 'APU Timetable'
   });
 
   myClasses.forEach(cls => {
-    const startTime = parseApuDateTime(cls.DATESTAMP_ISO, cls.TIME_FROM_ISO || cls.TIME_FROM);
-    const endTime = parseApuDateTime(cls.DATESTAMP_ISO, cls.TIME_TO_ISO || cls.TIME_TO);
+    const startTime = parseLocalWallTime(cls.DATESTAMP_ISO, cls.TIME_FROM_ISO || cls.TIME_FROM);
+    const endTime = parseLocalWallTime(cls.DATESTAMP_ISO, cls.TIME_TO_ISO || cls.TIME_TO);
 
     calendar.createEvent({
       id: `${cls.MODID}-${cls.DATESTAMP_ISO}-${cls.TIME_FROM_ISO || cls.TIME_FROM}@apu`,
       start: startTime,
       end: endTime,
+      floating: true,
       summary: `${cls.MODULE_NAME || cls.MODID} (${cls.MODID})`,
       location: `${cls.ROOM} - ${cls.LOCATION}`,
       description: `Lecturer: ${cls.NAME}\nGrouping: ${cls.GROUPING}`
