@@ -1,8 +1,8 @@
 const axios = require('axios');
 const fs = require('fs');
 
-const INTAKE = 'YOUR_INTAKE_CODE'; // keep your intake code here
-const GROUPING = 'YOUR_GROUPING';  // keep your grouping here
+const INTAKE = 'APD3F2611CS(CYB)'; // keep your intake code here
+const GROUPING = 'G4';  // keep your grouping here
 
 const EXCLUDED_MODULES = ['CT101-3-3-IOT'];
 const TIMETABLE_URL = 'https://s3-ap-southeast-1.amazonaws.com/open-ws/weektimetable';
