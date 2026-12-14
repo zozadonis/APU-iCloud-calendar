@@ -1,38 +1,32 @@
 const axios = require('axios');
-const ical = require('ical-generator').default;
 const fs = require('fs');
 
-const INTAKE = 'APD3F2611CS(CYB)'; // keep your intake code here
-const GROUPING = 'G4';  // keep your grouping here
+const INTAKE = 'YOUR_INTAKE_CODE'; // keep your intake code here
+const GROUPING = 'YOUR_GROUPING';  // keep your grouping here
 
 const EXCLUDED_MODULES = ['CT101-3-3-IOT'];
 const TIMETABLE_URL = 'https://s3-ap-southeast-1.amazonaws.com/open-ws/weektimetable';
 
-function parseLocalWallTime(dateStr, timeStr) {
-  const source = timeStr && timeStr.includes('T') ? timeStr : `${dateStr.split('T')[0]}T${timeStr}`;
-  const normalized = /([zZ]|[+-]\d{2}:?\d{2})$/.test(source) ? source : `${source}Z`;
-  const d = new Date(normalized);
-
-  if (Number.isNaN(d.getTime())) {
-    const cleanDate = dateStr.split('T')[0];
-    const cleanTime = timeStr.length === 7 ? `0${timeStr}` : timeStr;
-    return `${cleanDate}T${cleanTime}`;
+function toLocalIcsStamp(isoOrDate, fallbackTime) {
+  // Prefer ISO string like "2026-11-30T09:00:00+08:00" so we keep the exact +08:00 wall time
+  if (typeof isoOrDate === 'string' && isoOrDate.includes('T')) {
+    const [datePart, rest] = isoOrDate.split('T');
+    const timePart = rest.slice(0, 8).replace(/:/g, '');
+    return `${datePart.replace(/-/g, '')}T${timePart}`;
   }
 
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kuala_Lumpur',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  }).formatToParts(d);
+  const datePart = String(isoOrDate || '').split('T')[0].replace(/-/g, '');
+  const cleanTime = String(fallbackTime || '00:00:00').slice(0, 8).replace(/:/g, '');
+  const paddedTime = cleanTime.length === 5 ? `0${cleanTime}` : cleanTime;
+  return `${datePart}T${paddedTime}`;
+}
 
-  const get = type => parts.find(p => p.type === type).value;
-  const hour = get('hour') === '24' ? '00' : get('hour');
-  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}:${get('second')}`;
+function escapeIcs(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
 }
 
 async function buildCalendar() {
@@ -46,27 +40,36 @@ async function buildCalendar() {
     !EXCLUDED_MODULES.some(code => item.MODID.includes(code))
   );
 
-  // Omit calendar timezone so events render as exact Malaysia local wall time
-  const calendar = ical({
-    name: 'APU Timetable'
-  });
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//APU Timetable//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:APU Timetable',
+    'X-WR-TIMEZONE:Asia/Kuala_Lumpur'
+  ];
 
   myClasses.forEach(cls => {
-    const startTime = parseLocalWallTime(cls.DATESTAMP_ISO, cls.TIME_FROM_ISO || cls.TIME_FROM);
-    const endTime = parseLocalWallTime(cls.DATESTAMP_ISO, cls.TIME_TO_ISO || cls.TIME_TO);
+    const dtStart = toLocalIcsStamp(cls.TIME_FROM_ISO, cls.TIME_FROM);
+    const dtEnd = toLocalIcsStamp(cls.TIME_TO_ISO, cls.TIME_TO);
+    const uid = `${cls.MODID}-${dtStart}@apu`;
 
-    calendar.createEvent({
-      id: `${cls.MODID}-${cls.DATESTAMP_ISO}-${cls.TIME_FROM_ISO || cls.TIME_FROM}@apu`,
-      start: startTime,
-      end: endTime,
-      floating: true,
-      summary: `${cls.MODULE_NAME || cls.MODID} (${cls.MODID})`,
-      location: `${cls.ROOM} - ${cls.LOCATION}`,
-      description: `Lecturer: ${cls.NAME}\nGrouping: ${cls.GROUPING}`
-    });
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${uid}`,
+      `DTSTAMP:${dtStart}`,
+      `DTSTART;TZID=Asia/Kuala_Lumpur:${dtStart}`,
+      `DTEND;TZID=Asia/Kuala_Lumpur:${dtEnd}`,
+      `SUMMARY:${escapeIcs(`${cls.MODULE_NAME || cls.MODID} (${cls.MODID})`)}`,
+      `LOCATION:${escapeIcs(`${cls.ROOM} - ${cls.LOCATION}`)}`,
+      `DESCRIPTION:${escapeIcs(`Lecturer: ${cls.NAME}\nGrouping: ${cls.GROUPING}`)}`,
+      'END:VEVENT'
+    );
   });
 
-  fs.writeFileSync('timetable.ics', calendar.toString());
+  lines.push('END:VCALENDAR');
+  fs.writeFileSync('timetable.ics', lines.join('\r\n'));
   console.log(`Done! Saved ${myClasses.length} classes to timetable.ics`);
 }
 
